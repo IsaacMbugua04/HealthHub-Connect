@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Doctor Dashboard - HealthHub Connect</title>
+    <link rel="stylesheet" href="common.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="container nav-content">
+            <div class="logo">
+                <div class="logo-box">H+</div>
+                <span class="logo-text">HealthHub Connect</span>
+            </div>
+            <div class="nav-links">
+                <a href="doctor-dashboard.html" class="active">Dashboard</a>
+                <a href="#" onclick="logout()">Logout</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container">
+        <!-- Welcome & Stats -->
+        <div class="card">
+            <div class="card-header">
+                <h2>👋 Welcome, <span id="doctorName"></span></h2>
+                <button class="btn btn-secondary" onclick="showAddPatientModal()">Register New Patient</button>
+            </div>
+            <div class="grid-3">
+                <div class="card">Total Patients: <strong id="totalPatients">0</strong></div>
+                <div class="card">Appointments: <strong id="todayAppointments">0</strong></div>
+                <div class="card">Unread Messages: <strong id="unreadMessages">0</strong></div>
+            </div>
+        </div>
+
+        <!-- Emergency Alert Section -->
+        <div id="emergencyAlertContainer" style="display:none;" class="card" style="background:#EB5757; color:white">
+            <h3 style="color:#EB5757;">🚨 EMERGENCY ALERT</h3>
+            <div id="emergencyContent"></div>
+        </div>
+
+        <!-- Patient List -->
+        <div class="card">
+            <div class="card-header">
+                <h2>📋 My Patients</h2>
+                <input type="text" id="searchPatient" placeholder="Search by name or ID" style="width:200px">
+            </div>
+            <div id="patientList"></div>
+        </div>
+
+        <!-- Recent Messages -->
+        <div class="card">
+            <div class="card-header">
+                <h2>💬 Recent Messages</h2>
+            </div>
+            <div id="messageList"></div>
+        </div>
+    </div>
+
+    <!-- Modal for Add Patient -->
+    <div id="patientModal" class="modal">
+        <div class="modal-content">
+            <h3 id="modalTitle">Register New Patient</h3>
+            <form id="patientForm">
+                <div class="form-group"><label>Full Name</label><input id="patName" required></div>
+                <div class="form-group"><label>Age</label><input id="patAge" type="number"></div>
+                <div class="form-group"><label>Gender</label><select id="patGender"><option>Male</option><option>Female</option></select></div>
+                <div class="form-group"><label>Address</label><input id="patAddress"></div>
+                <div class="form-group"><label>Phone (Kenya)</label><input id="patPhone" placeholder="07XX XXX XXX"></div>
+                <div class="form-group"><label>Email</label><input id="patEmail" type="email"></div>
+                <div class="form-group"><label>Next of Kin Name</label><input id="nokName"></div>
+                <div class="form-group"><label>Next of Kin Phone</label><input id="nokPhone"></div>
+                <div class="form-group"><label>Next of Kin Email</label><input id="nokEmail" type="email"></div>
+                <div class="form-group"><label>Emergency Contact 2 - Name</label><input id="ec2Name"></div>
+                <div class="form-group"><label>Phone</label><input id="ec2Phone"></div>
+                <div class="form-group"><label>Email</label><input id="ec2Email"></div>
+                <div class="form-group"><label>Emergency Contact 3 - Name</label><input id="ec3Name"></div>
+                <div class="form-group"><label>Phone</label><input id="ec3Phone"></div>
+                <div class="form-group"><label>Email</label><input id="ec3Email"></div>
+                <div class="form-group"><label>Medical History</label><textarea id="patHistory" rows="2"></textarea></div>
+                <button type="submit" class="btn btn-primary">Save Patient</button>
+                <button type="button" class="btn btn-outline" onclick="closeModal()">Cancel</button>
+            </form>
+        </div>
+    </div>
+
+    <script src="common.js"></script>
+    <script>
+        let currentDoctor = JSON.parse(localStorage.getItem('currentDoctor'));
+        if (!currentDoctor) window.location.href = 'doctor-login.html';
+        document.getElementById('doctorName').innerText = currentDoctor.name;
+
+        // Show credential alert with options to copy, message, or send SMS/email
+        function showCredentialAlert(patientId, password, phone, email) {
+            const alertHtml = `
+                <div id="credentialModal" class="modal" style="display: flex;">
+                    <div class="modal-content" style="background: linear-gradient(135deg, #2F80ED, #56CCF2); color: white; text-align: center; max-width: 500px;">
+                        <h2>✅ Patient Registered Successfully!</h2>
+                        <div style="background: rgba(255,255,255,0.2); padding: 1.5rem; border-radius: 10px; margin: 1.5rem 0; font-size: 1.1rem;">
+                            <p><strong>Patient ID:</strong> <span style="font-family: monospace; font-size: 1.3rem;">${patientId}</span></p>
+                            <p><strong>Password:</strong> <span style="font-family: monospace; font-size: 1.3rem;">${password}</span></p>
+                        </div>
+                        <p style="margin-bottom: 1.5rem;">Share these credentials with the patient via your preferred communication method.</p>
+                        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: center;">
+                            <button class="btn btn-outline" onclick="copyCredentials('${patientId}', '${password}')" style="background: white; color: #2F80ED;">📋 Copy Both</button>
+                            <button class="btn btn-outline" onclick="sendViaSMS('${patientId}', '${password}', '${phone}')" style="background: white; color: #2F80ED;">📱 Send SMS</button>
+                            <button class="btn btn-outline" onclick="sendViaEmail('${patientId}', '${password}', '${email}')" style="background: white; color: #2F80ED;">📧 Send Email</button>
+                            <button class="btn btn-outline" onclick="sendViaMessage('${patientId}', '${password}', '${email}')" style="background: white; color: #2F80ED;">💬 Send Message</button>
+                        </div>
+                        <hr style="border-color: rgba(255,255,255,0.3); margin: 1rem 0;">
+                        <button class="btn btn-primary" onclick="document.getElementById('credentialModal').remove()" style="width: 100%; background: white; color: #2F80ED;">Done</button>
+                    </div>
+                </div>
+            `;
+            document.body.innerHTML += alertHtml;
+        }
+
+        function copyCredentials(patientId, password) {
+            const credentials = `Patient ID: ${patientId}\nPassword: ${password}`;
+            copyToClipboard(credentials);
+        }
+
+        function sendViaSMS(patientId, password, phone) {
+            const message = `Your HealthHub Connect credentials - ID: ${patientId}, Password: ${password}. Login at HealthHub Connect portal.`;
+            sendCommunication('sms', phone, 'Your HealthHub Credentials', message);
+            showNotification('📱 SMS would be sent to ' + phone, 'success');
+        }
+
+        function sendViaEmail(patientId, password, email) {
+            const message = `Your HealthHub Connect Patient ID: ${patientId}\nPassword: ${password}\n\nUse these credentials to login to the patient portal.\n\nDo not share this information with others.`;
+            sendCommunication('email', email, 'Your HealthHub Connect Credentials', message);
+            showNotification('📧 Email would be sent to ' + email, 'success');
+        }
+
+        function sendViaMessage(patientId, password, patientEmail) {
+            const msg = `Your Patient ID: ${patientId}\nYour Password: ${password}\n\nPlease save these credentials securely.`;
+            let messages = getMessages();
+            messages.push({
+                id: generateId(),
+                from: currentDoctor.email,
+                to: patientEmail,
+                content: msg,
+                timestamp: new Date().toISOString(),
+                type: 'credentials',
+                read: false,
+                credential: true
+            });
+            localStorage.setItem('messages', JSON.stringify(messages));
+            showNotification('💬 Credentials sent via in-app message', 'success');
+        }
+
+
+        function loadDashboard() {
+            let patients = getPatients();
+            document.getElementById('totalPatients').innerText = patients.length;
+            let today = new Date().toISOString().slice(0,10);
+            let appointments = getAppointments();
+            let todayApps = appointments.filter(a => a.date === today);
+            document.getElementById('todayAppointments').innerText = todayApps.length;
+            let messages = getMessages();
+            let unread = messages.filter(m => m.to === currentDoctor.email && !m.read).length;
+            document.getElementById('unreadMessages').innerText = unread;
+            renderPatientList(patients);
+            renderRecentMessages();
+            checkEmergencyAlerts();
+        }
+
+        function renderPatientList(patients) {
+            const search = document.getElementById('searchPatient').value.toLowerCase();
+            const filtered = patients.filter(p => p.name.toLowerCase().includes(search) || p.patientId.toLowerCase().includes(search));
+            let html = '<div class="grid-2">';
+            filtered.forEach(p => {
+                html += `<div class="card">
+                            <h3>${p.name}</h3>
+                            <p>ID: ${p.patientId}<br>📞 ${p.phone}<br>📧 ${p.email}</p>
+                            <button class="btn btn-secondary" onclick="viewPatient('${p.patientId}')">View Record</button>
+                            <button class="btn btn-outline" onclick="sendMessage('${p.patientId}')">Message</button>
+                        </div>`;
+            });
+            html += '</div>';
+            document.getElementById('patientList').innerHTML = html;
+        }
+
+        function viewPatient(patientId) {
+            localStorage.setItem('viewPatientId', patientId);
+            window.location.href = 'patient-record.html';
+        }
+
+        function sendMessage(patientId) {
+            const patient = getPatients().find(p => p.patientId === patientId);
+            const msg = prompt(`Message to ${patient.name}:`);
+            if (msg) {
+                let messages = getMessages();
+                messages.push({
+                    id: generateId(),
+                    from: currentDoctor.email,
+                    to: patient.email,
+                    content: msg,
+                    timestamp: new Date().toISOString(),
+                    type: 'doctor',
+                    read: false
+                });
+                localStorage.setItem('messages', JSON.stringify(messages));
+                showNotification('Message sent to patient');
+                // Also simulate SMS/email
+                sendCommunication('sms', patient.phone, 'New message from Doctor', msg);
+                sendCommunication('email', patient.email, 'New message from Doctor', msg);
+                loadDashboard();
+            }
+        }
+
+        function renderRecentMessages() {
+            const messages = getMessages();
+            const recent = messages.filter(m => m.to === currentDoctor.email || m.from === currentDoctor.email).slice(-5);
+            let html = '';
+            recent.forEach(m => {
+                const direction = m.from === currentDoctor.email ? 'You → ' : m.from;
+                html += `<div class="alert alert-info">${direction}: ${m.content} <small>${new Date(m.timestamp).toLocaleString()}</small></div>`;
+            });
+            document.getElementById('messageList').innerHTML = html || '<p>No messages</p>';
+        }
+
+        function checkEmergencyAlerts() {
+            const emergencies = getEmergencies();
+            const active = emergencies.find(e => e.status === 'active');
+            if (active) {
+                const patient = getPatients().find(p => p.patientId === active.patientId);
+                document.getElementById('emergencyContent').innerHTML = `
+                    <p><strong>${patient?.name}</strong> (${active.patientId}) triggered SOS at ${new Date(active.timestamp).toLocaleString()}</p>
+                    <p>📍 Location: <a href="https://www.google.com/maps?q=${active.location.lat},${active.location.lng}" target="_blank">Click to view on map</a></p>
+                    <button class="btn btn-outline" onclick="resolveEmergency('${active.id}')">Mark as Resolved</button>
+                `;
+                document.getElementById('emergencyAlertContainer').style.display = 'block';
+                // Notify doctor via SMS/email (already done when SOS triggered)
+            } else {
+                document.getElementById('emergencyAlertContainer').style.display = 'none';
+            }
+        }
+
+        function resolveEmergency(id) {
+            let emergencies = getEmergencies();
+            emergencies = emergencies.map(e => e.id === id ? { ...e, status: 'resolved' } : e);
+            localStorage.setItem('emergencies', JSON.stringify(emergencies));
+            checkEmergencyAlerts();
+        }
+
+        function showAddPatientModal() {
+            document.getElementById('patientForm').reset();
+            document.getElementById('patientModal').style.display = 'flex';
+        }
+
+        function closeModal() {
+            document.getElementById('patientModal').style.display = 'none';
+        }
+
+        document.getElementById('patientForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const patients = getPatients();
+            const newId = generatePatientId(patients);
+            const newPassword = generateSecurePassword();
+            
+            const newPatient = {
+                patientId: newId,
+                name: document.getElementById('patName').value,
+                age: document.getElementById('patAge').value,
+                gender: document.getElementById('patGender').value,
+                address: document.getElementById('patAddress').value,
+                phone: formatKenyanPhone(document.getElementById('patPhone').value),
+                email: document.getElementById('patEmail').value,
+                nextOfKin: {
+                    name: document.getElementById('nokName').value,
+                    phone: formatKenyanPhone(document.getElementById('nokPhone').value),
+                    email: document.getElementById('nokEmail').value
+                },
+                emergencyContacts: [
+                    {
+                        name: document.getElementById('ec2Name').value,
+                        phone: formatKenyanPhone(document.getElementById('ec2Phone').value),
+                        email: document.getElementById('ec2Email').value
+                    },
+                    {
+                        name: document.getElementById('ec3Name').value,
+                        phone: formatKenyanPhone(document.getElementById('ec3Phone').value),
+                        email: document.getElementById('ec3Email').value
+                    }
+                ].filter(c => c.name && (c.phone || c.email)),
+                medicalHistory: document.getElementById('patHistory').value,
+                password: newPassword,
+                createdAt: new Date().toISOString()
+            };
+            patients.push(newPatient);
+            savePatients(patients);
+            closeModal();
+            
+            // Show credential confirmation modal
+            showCredentialAlert(newId, newPassword, newPatient.phone, newPatient.email);
+            
+            loadDashboard();
+        });
+
+        document.getElementById('searchPatient').addEventListener('input', () => renderPatientList(getPatients()));
+
+        function logout() {
+            localStorage.removeItem('currentDoctor');
+            window.location.href = 'index.html';
+        }
+
+        loadDashboard();
+        setInterval(loadDashboard, 30000);
+    </script>
+</body>
+</html>

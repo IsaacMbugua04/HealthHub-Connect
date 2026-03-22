@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Patient Record - HealthHub Connect</title>
+    <link rel="stylesheet" href="common.css">
+    <style>
+        .tab { display: inline-block; padding: 0.5rem 1rem; background: #eee; cursor: pointer; border-radius: 5px 5px 0 0; }
+        .tab.active { background: #2F80ED; color: white; }
+        .tab-content { display: none; padding: 1rem; border: 1px solid #eee; border-top: none; }
+        .tab-content.active { display: block; }
+    </style>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="container nav-content">
+            <div class="logo">
+                <div class="logo-box">H+</div>
+                <span class="logo-text">HealthHub Connect</span>
+            </div>
+            <div class="nav-links">
+                <a href="doctor-dashboard.html" class="active"> Dashboard</a>
+                <a href="#" onclick="logout()">Logout</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div class="card">
+            <h2 id="patientName"></h2>
+            <p>ID: <span id="patientId"></span> | Phone: <span id="patientPhone"></span> | Email: <span id="patientEmail"></span></p>
+            <p><strong>Next of Kin:</strong> <span id="nokName"></span> (📞 <span id="nokPhone"></span>)</p>
+            <p><strong>Emergency Contacts:</strong> <span id="emergencyContacts"></span></p>
+            <div style="margin-top: 1rem; display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                <button class="btn btn-outline" onclick="toggleShowPassword()">
+                    <span id="pwdBtnText">🔒 Show Password</span>
+                </button>
+                <button class="btn btn-danger" onclick="resetPatientPassword()">🔄 Reset Password</button>
+            </div>
+            <div id="passwordDisplay" style="display:none; background: #E8F0FE; padding: 1rem; margin-top: 1rem; border-radius: 8px;">
+                <p><strong>Current Password:</strong> <span id="currentPassword" style="font-family: monospace; font-size: 1.1rem;"></span>
+                <button class="btn btn-outline" onclick="copyPassword()" style="margin-left: 0.5rem;">📋 Copy</button></p>
+            </div>
+        </div>
+
+        <div class="tabs">
+            <div class="tab active" onclick="showTab('medicaments')">💊 Medicaments</div>
+            <div class="tab" onclick="showTab('appointments')">📅 Appointments</div>
+            <div class="tab" onclick="showTab('diagnosis')">🩺 Diagnosis</div>
+            <div class="tab" onclick="showTab('progress')">📈 Progress</div>
+        </div>
+
+        <!-- Medications Tab -->
+        <div id="medications" class="tab-content active">
+            <h3>Prescribe New Medication</h3>
+            <form id="medForm">
+                <div class="form-group"><label>Drug</label><input id="drug" required></div>
+                <div class="form-group"><label>Dosage</label><input id="dosage" placeholder="e.g., 500mg" required></div>
+                <div class="form-group"><label>Frequency</label><select id="frequency"><option>Once daily</option><option>Twice daily</option><option>Three times daily</option></select></div>
+                <div class="form-group"><label>Start Date</label><input type="date" id="startDate" required></div>
+                <div class="form-group"><label>End Date</label><input type="date" id="endDate" required></div>
+                <div class="form-group"><label>Time to take (HH:MM)</label><input type="time" id="time" required></div>
+                <div class="form-group"><label>Instructions</label><textarea id="instructions"></textarea></div>
+                <button type="submit" class="btn btn-primary">Prescribe</button>
+            </form>
+            <hr>
+            <h3>Current Medicament</h3>
+            <div id="medList"></div>
+        </div>
+
+        <!-- Appointments Tab -->
+        <div id="appointments" class="tab-content">
+            <h3>Schedule Appointment</h3>
+            <form id="appForm">
+                <div class="form-group"><label>Date</label><input type="date" id="appDate" required></div>
+                <div class="form-group"><label>Time</label><input type="time" id="appTime" required></div>
+                <div class="form-group"><label>Reason</label><input id="appReason" required></div>
+                <button type="submit" class="btn btn-primary">Schedule</button>
+            </form>
+            <hr>
+            <h3>Upcoming Appointments</h3>
+            <div id="appList"></div>
+        </div>
+
+        <!-- Diagnosis Tab -->
+        <div id="diagnosis" class="tab-content">
+            <h3>Add Diagnosis</h3>
+            <form id="diagForm">
+                <div class="form-group"><label>Diagnosis</label><input id="diagnosis" required></div>
+                <div class="form-group"><label>Notes</label><textarea id="diagNotes"></textarea></div>
+                <div class="form-group"><label>Treatment Plan</label><textarea id="treatmentPlan"></textarea></div>
+                <button type="submit" class="btn btn-primary">Save Diagnosis</button>
+            </form>
+            <hr>
+            <h3>Diagnosis History</h3>
+            <div id="diagList"></div>
+        </div>
+
+        <!-- Progress Tab -->
+        <div id="progress" class="tab-content">
+            <h3>Progress Notes</h3>
+            <form id="progressForm">
+                <div class="form-group"><label>Note</label><textarea id="progressNote" rows="3" placeholder="Add observation..."></textarea></div>
+                <button type="submit" class="btn btn-primary">Add Note</button>
+            </form>
+            <div id="progressList"></div>
+        </div>
+    </div>
+
+    <script src="common.js"></script>
+    <script>
+        const patientId = localStorage.getItem('viewPatientId');
+        if (!patientId) window.location.href = 'doctor-dashboard.html';
+        let currentPatient = null;
+
+        function loadPatient() {
+            const patients = getPatients();
+            currentPatient = patients.find(p => p.patientId === patientId);
+            if (!currentPatient) { alert('Patient not found'); window.location.href = 'doctor-dashboard.html'; return; }
+            document.getElementById('patientName').innerText = currentPatient.name;
+            document.getElementById('patientId').innerText = currentPatient.patientId;
+            document.getElementById('patientPhone').innerText = currentPatient.phone;
+            document.getElementById('patientEmail').innerText = currentPatient.email;
+            document.getElementById('nokName').innerText = currentPatient.nextOfKin?.name || 'N/A';
+            document.getElementById('nokPhone').innerText = currentPatient.nextOfKin?.phone || 'N/A';
+            document.getElementById('currentPassword').innerText = currentPatient.password;
+            const ec = currentPatient.emergencyContacts || [];
+            const ecText = ec.map(c => `${c.name} (${c.phone})`).join('; ') || 'None';
+            document.getElementById('emergencyContacts').innerText = ecText;
+            loadMedications();
+            loadAppointments();
+            loadDiagnoses();
+            loadProgressNotes();
+        }
+
+        function toggleShowPassword() {
+            const display = document.getElementById('passwordDisplay');
+            const btn = document.getElementById('pwdBtnText');
+            if (display.style.display === 'none') {
+                display.style.display = 'block';
+                btn.innerText = '🔓 Hide Password';
+            } else {
+                display.style.display = 'none';
+                btn.innerText = '🔒 Show Password';
+            }
+        }
+
+        function copyPassword() {
+            const password = currentPatient.password;
+            copyToClipboard(password);
+        }
+
+        function resetPatientPassword() {
+            if (!confirm('Are you sure you want to reset this patient\'s password? They will receive a new password.')) return;
+            
+            const newPassword = generateSecurePassword();
+            const patients = getPatients();
+            const idx = patients.findIndex(p => p.patientId === patientId);
+            
+            if (idx !== -1) {
+                patients[idx].password = newPassword;
+                currentPatient.password = newPassword;
+                savePatients(patients);
+                document.getElementById('currentPassword').innerText = newPassword;
+                
+                // Send new password to patient
+                sendCommunication('sms', currentPatient.phone, 'Password Reset', 
+                    `Your new HealthHub password: ${newPassword}`);
+                sendCommunication('email', currentPatient.email, 'HealthHub Password Reset', 
+                    `Your new password: ${newPassword}\n\nPlease login and change it immediately.`);
+                
+                showNotification('✅ Password reset! New password sent to patient via SMS and email.', 'success');
+            }
+        }
+
+        function loadMedications() {
+            const medications = getMedications();
+            const patientMeds = medications.filter(m => m.patientId === patientId);
+            const medList = document.getElementById('medList');
+            if (patientMeds.length === 0) medList.innerHTML = '<p>No medications prescribed.</p>';
+            else medList.innerHTML = patientMeds.map(m => `<div class="alert alert-info">${m.drug} - ${m.dosage} | ${m.frequency} | ${m.startDate} to ${m.endDate} | ${m.instructions}</div>`).join('');
+        }
+
+        function loadAppointments() {
+            const appointments = getAppointments();
+            const patientApps = appointments.filter(a => a.patientId === patientId);
+            const appList = document.getElementById('appList');
+            if (patientApps.length === 0) appList.innerHTML = '<p>No appointments.</p>';
+            else appList.innerHTML = patientApps.map(a => `<div class="alert alert-info">${a.date} at ${a.time} - ${a.reason}</div>`).join('');
+        }
+
+        function loadDiagnoses() {
+            const diagnoses = getDiagnoses();
+            const patientDiag = diagnoses.filter(d => d.patientId === patientId);
+            const diagList = document.getElementById('diagList');
+            if (patientDiag.length === 0) diagList.innerHTML = '<p>No diagnoses recorded.</p>';
+            else diagList.innerHTML = patientDiag.map(d => `<div class="alert alert-info"><strong>${d.diagnosis}</strong> (${new Date(d.date).toLocaleDateString()})<br>${d.notes}<br>Treatment: ${d.treatmentPlan}</div>`).join('');
+        }
+
+        function loadProgressNotes() {
+            const progress = getProgressNotes();
+            const patientProgress = progress.filter(p => p.patientId === patientId);
+            const progressList = document.getElementById('progressList');
+            if (patientProgress.length === 0) progressList.innerHTML = '<p>No progress notes.</p>';
+            else progressList.innerHTML = patientProgress.map(p => `<div class="alert alert-info">${p.note}<br><small>${new Date(p.date).toLocaleString()}</small></div>`).join('');
+        }
+
+        document.getElementById('medForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            let medications = getMedications();
+            medications.push({
+                id: generateId(),
+                patientId: patientId,
+                drug: document.getElementById('drug').value,
+                dosage: document.getElementById('dosage').value,
+                frequency: document.getElementById('frequency').value,
+                startDate: document.getElementById('startDate').value,
+                endDate: document.getElementById('endDate').value,
+                time: document.getElementById('time').value,
+                instructions: document.getElementById('instructions').value,
+                reminderSent: false
+            });
+            localStorage.setItem('medications', JSON.stringify(medications));
+            alert('Medication prescribed');
+            loadMedications();
+            this.reset();
+        });
+
+        document.getElementById('appForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            let appointments = getAppointments();
+            appointments.push({
+                id: generateId(),
+                patientId: patientId,
+                date: document.getElementById('appDate').value,
+                time: document.getElementById('appTime').value,
+                reason: document.getElementById('appReason').value,
+                doctor: currentDoctor.name,
+                reminderSent: false
+            });
+            localStorage.setItem('appointments', JSON.stringify(appointments));
+            alert('Appointment scheduled');
+            loadAppointments();
+            this.reset();
+        });
+
+        document.getElementById('diagForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            let diagnoses = getDiagnoses();
+            diagnoses.push({
+                id: generateId(),
+                patientId: patientId,
+                diagnosis: document.getElementById('diagnosis').value,
+                notes: document.getElementById('diagNotes').value,
+                treatmentPlan: document.getElementById('treatmentPlan').value,
+                date: new Date().toISOString()
+            });
+            localStorage.setItem('diagnoses', JSON.stringify(diagnoses));
+            alert('Diagnosis saved');
+            loadDiagnoses();
+            this.reset();
+        });
+
+        document.getElementById('progressForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            let progress = getProgressNotes();
+            progress.push({
+                id: generateId(),
+                patientId: patientId,
+                note: document.getElementById('progressNote').value,
+                date: new Date().toISOString()
+            });
+            localStorage.setItem('progressNotes', JSON.stringify(progress));
+            alert('Progress note added');
+            loadProgressNotes();
+            this.reset();
+        });
+
+        function showTab(tabId) {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+            document.querySelector(`[onclick="showTab('${tabId}')"]`).classList.add('active');
+            document.getElementById(tabId).classList.add('active');
+        }
+
+        function logout() {
+            localStorage.removeItem('currentDoctor');
+            window.location.href = 'index.html';
+        }
+
+        const currentDoctor = JSON.parse(localStorage.getItem('currentDoctor'));
+        if (!currentDoctor) window.location.href = 'doctor-login.html';
+        loadPatient();
+    </script>
+</body>
+</html>

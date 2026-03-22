@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Patient Login - HealthHub Connect</title>
+    <link rel="stylesheet" href="common.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="container nav-content">
+            <div class="logo">
+                <div class="logo-box">H+</div>
+                <span class="logo-text">HealthHub Connect</span>
+            </div>
+            <div class="nav-links">
+                <a href="index.html">Home</a>
+                <a href="doctor-login.html">Doctor Login</a>
+                <a href="patient-login.html" class="active">Patient Login</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container" style="max-width: 450px; margin: 2rem auto;">
+        <div class="card">
+            <h2>👤 Patient Login</h2>
+            <p>Use your Patient ID and password provided by your doctor</p>
+            <form id="loginForm">
+                <div class="form-group">
+                    <label>Patient ID (e.g., PAT-1001)</label>
+                    <input id="patientId" required>
+                </div>
+                <div class="form-group">
+                    <label>Password</label>
+                    <input type="password" id="password" required>
+                </div>
+                <button type="submit" class="btn btn-primary" style="width:100%">Login</button>
+            </form>
+            <div class="alert alert-info" style="margin-top:1rem;">
+                Demo: PAT-1001 / [password from doctor]
+            </div>
+        </div>
+    </div>
+
+    <script src="common.js"></script>
+    <script>
+        document.getElementById('loginForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const patientId = document.getElementById('patientId').value;
+            const password = document.getElementById('password').value;
+            const patients = getPatients();
+            const patient = patients.find(p => p.patientId === patientId && p.password === password);
+            if (patient) {
+                localStorage.setItem('currentPatient', JSON.stringify(patient));
+                window.location.href = 'patient-dashboard.html';
+            } else {
+                alert('Invalid ID or password');
+            }
+        });
+    </script>
+</body>
+</html>

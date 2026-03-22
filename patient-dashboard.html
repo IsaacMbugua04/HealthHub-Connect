@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Health - HealthHub Connect</title>
+    <link rel="stylesheet" href="common.css">
+    <style>
+        .sos-btn {
+            background: #EB5757;
+            color: white;
+            border: none;
+            padding: 1rem 2rem;
+            font-size: 1.5rem;
+            border-radius: 50px;
+            cursor: pointer;
+            animation: pulse 1s infinite;
+            width: 100%;
+            margin-bottom: 1rem;
+        }
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.02); }
+            100% { transform: scale(1); }
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="container nav-content">
+            <div class="logo">
+                <div class="logo-box">H+</div>
+                <span class="logo-text">HealthHub Connect</span>
+            </div>
+            <div class="nav-links">
+                <a href="patient-dashboard.html" class="active">Dashboard</a>
+                <a href="#" onclick="logout()">Logout</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div class="card">
+            <h2>👋 Welcome, <span id="patientName"></span></h2>
+            <p>Patient ID: <span id="patientId"></span></p>
+        </div>
+
+        <button class="sos-btn" onclick="triggerEmergency()">🚨 EMERGENCY SOS</button>
+
+        <div class="grid-2">
+            <div class="card">
+                <h3>💊 My Medicaments</h3>
+                <div id="medList"></div>
+            </div>
+            <div class="card">
+                <h3>📅 Upcoming Appointments</h3>
+                <div id="appList"></div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>🩺 Recent Diagnoses</h3>
+            <div id="diagList"></div>
+        </div>
+
+        <div class="card">
+            <h3>📞 Emergency Contacts</h3>
+            <div id="emergencyContactsList"></div>
+            <button class="btn btn-outline" onclick="editEmergencyContacts()">Edit Contacts</button>
+        </div>
+
+        <div class="card">
+            <h3>Conversation</h3>
+            <div id="conversation"></div>
+            <hr>
+            <h3>💬 Message Your Doctor</h3>
+            <textarea id="messageText" rows="2" placeholder="Type your message..."></textarea>
+            <button class="btn btn-primary" onclick="sendMessage()">Send</button>
+        </div>
+    </div>
+
+    <!-- Modal for editing emergency contacts -->
+    <div id="contactsModal" class="modal">
+        <div class="modal-content">
+            <h3>Edit Emergency Contacts</h3>
+            <form id="contactsForm">
+                <div class="form-group"><label>Emergency Contact 2 Name</label><input id="ec2Name"></div>
+                <div class="form-group"><label>Phone</label><input id="ec2Phone"></div>
+                <div class="form-group"><label>Email</label><input id="ec2Email"></div>
+                <div class="form-group"><label>Emergency Contact 3 Name</label><input id="ec3Name"></div>
+                <div class="form-group"><label>Phone</label><input id="ec3Phone"></div>
+                <div class="form-group"><label>Email</label><input id="ec3Email"></div>
+                <button type="submit" class="btn btn-primary">Save</button>
+                <button type="button" class="btn btn-outline" onclick="closeContactsModal()">Cancel</button>
+            </form>
+        </div>
+    </div>
+
+    <script src="common.js"></script>
+    <script>
+        let currentPatient = JSON.parse(localStorage.getItem('currentPatient'));
+        if (!currentPatient) window.location.href = 'patient-login.html';
+
+        document.getElementById('patientName').innerText = currentPatient.name;
+        document.getElementById('patientId').innerText = currentPatient.patientId;
+
+        function loadData() {
+            // Medications
+            const medications = getMedications();
+            const patientMeds = medications.filter(m => m.patientId === currentPatient.patientId);
+            document.getElementById('medList').innerHTML = patientMeds.length ? patientMeds.map(m => `<div class="alert alert-info">${m.drug} - ${m.dosage} | ${m.frequency} | ${m.instructions}</div>`).join('') : '<p>No medications prescribed.</p>';
+
+            // Appointments
+            const appointments = getAppointments();
+            const patientApps = appointments.filter(a => a.patientId === currentPatient.patientId);
+            document.getElementById('appList').innerHTML = patientApps.length ? patientApps.map(a => `<div class="alert alert-info">${a.date} at ${a.time} - ${a.reason}</div>`).join('') : '<p>No upcoming appointments.</p>';
+
+            // Diagnoses
+            const diagnoses = getDiagnoses();
+            const patientDiag = diagnoses.filter(d => d.patientId === currentPatient.patientId);
+            document.getElementById('diagList').innerHTML = patientDiag.length ? patientDiag.map(d => `<div class="alert alert-info"><strong>${d.diagnosis}</strong> (${new Date(d.date).toLocaleDateString()})<br>${d.treatmentPlan}</div>`).join('') : '<p>No diagnoses recorded.</p>';
+
+            // Emergency Contacts Display
+            displayEmergencyContacts();
+
+            // Messages
+            const messages = getMessages();
+            const patientMessages = messages.filter(m => m.from === currentPatient.email || m.to === currentPatient.email);
+            const conversation = patientMessages.sort((a,b) => new Date(a.timestamp) - new Date(b.timestamp)).map(m => 
+                `<div class="alert ${m.from === currentPatient.email ? 'alert-info' : 'alert-success'}">
+                    <strong>${m.from === currentPatient.email ? 'You' : m.from.split('@')[0]}</strong>: ${m.content}
+                    <br><small>${new Date(m.timestamp).toLocaleString()}</small>
+                </div>`
+            ).join('');
+            document.getElementById('conversation').innerHTML = conversation || '<p>No messages yet.</p>';
+        }
+
+        function displayEmergencyContacts() {
+            const nok = currentPatient.nextOfKin;
+            const contacts = currentPatient.emergencyContacts || [];
+            let html = `<p><strong>Next of Kin:</strong> ${nok?.name || 'N/A'} (📞 ${nok?.phone || 'N/A'})</p>`;
+            contacts.forEach((c, idx) => {
+                html += `<p><strong>Emergency ${idx+2}:</strong> ${c.name || 'N/A'} (📞 ${c.phone || 'N/A'})</p>`;
+            });
+            document.getElementById('emergencyContactsList').innerHTML = html;
+        }
+
+        function editEmergencyContacts() {
+            const contacts = currentPatient.emergencyContacts || [];
+            document.getElementById('ec2Name').value = contacts[0]?.name || '';
+            document.getElementById('ec2Phone').value = (contacts[0]?.phone || '').replace('+254', '0');
+            document.getElementById('ec2Email').value = contacts[0]?.email || '';
+            document.getElementById('ec3Name').value = contacts[1]?.name || '';
+            document.getElementById('ec3Phone').value = (contacts[1]?.phone || '').replace('+254', '0');
+            document.getElementById('ec3Email').value = contacts[1]?.email || '';
+            document.getElementById('contactsModal').style.display = 'flex';
+        }
+
+        function closeContactsModal() {
+            document.getElementById('contactsModal').style.display = 'none';
+        }
+
+        document.getElementById('contactsForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const contacts = [
+                { name: document.getElementById('ec2Name').value, phone: formatKenyanPhone(document.getElementById('ec2Phone').value), email: document.getElementById('ec2Email').value },
+                { name: document.getElementById('ec3Name').value, phone: formatKenyanPhone(document.getElementById('ec3Phone').value), email: document.getElementById('ec3Email').value }
+            ].filter(c => c.name && (c.phone || c.email));
+            currentPatient.emergencyContacts = contacts;
+            let patients = getPatients();
+            const idx = patients.findIndex(p => p.patientId === currentPatient.patientId);
+            if (idx !== -1) patients[idx] = currentPatient;
+            savePatients(patients);
+            localStorage.setItem('currentPatient', JSON.stringify(currentPatient));
+            displayEmergencyContacts();
+            closeContactsModal();
+            showNotification('Emergency contacts updated');
+        });
+
+        function sendMessage() {
+            const msg = document.getElementById('messageText').value;
+            if (!msg) return;
+            const doctors = getDoctors();
+            const doctor = doctors[0]; // In real app, you'd store doctor email per patient
+            if (!doctor) {
+                alert('Doctor not found');
+                return;
+            }
+            let messages = getMessages();
+            messages.push({
+                id: generateId(),
+                from: currentPatient.email,
+                to: doctor.email,
+                content: msg,
+                timestamp: new Date().toISOString(),
+                read: false
+            });
+            localStorage.setItem('messages', JSON.stringify(messages));
+            document.getElementById('messageText').value = '';
+            loadData();
+            // Simulate SMS/email to doctor
+            sendCommunication('sms', doctor.phone, 'New message from patient', msg);
+            sendCommunication('email', doctor.email, 'New message from patient', msg);
+        }
+
+        function triggerEmergency() {
+            if (confirm('🚨 Are you sure you want to trigger an emergency alert? Your doctor and emergency contacts will be notified with your location.')) {
+                if (navigator.geolocation) {
+                    navigator.geolocation.getCurrentPosition(position => {
+                        const location = { lat: position.coords.latitude, lng: position.coords.longitude };
+                        const emergency = {
+                            id: generateId(),
+                            patientId: currentPatient.patientId,
+                            timestamp: new Date().toISOString(),
+                            location: location,
+                            status: 'active'
+                        };
+                        let emergencies = getEmergencies();
+                        emergencies.push(emergency);
+                        localStorage.setItem('emergencies', JSON.stringify(emergencies));
+
+                        // Notify recipients
+                        const doctors = getDoctors();
+                        const nok = currentPatient.nextOfKin;
+                        const emergencyContacts = currentPatient.emergencyContacts || [];
+
+                        // Doctor
+                        doctors.forEach(doc => {
+                            sendCommunication('sms', doc.phone, 'EMERGENCY ALERT', `Patient ${currentPatient.name} (${currentPatient.patientId}) needs help. Location: ${location.lat}, ${location.lng}`);
+                            sendCommunication('email', doc.email, 'EMERGENCY ALERT', `Patient ${currentPatient.name} triggered SOS. Location: https://www.google.com/maps?q=${location.lat},${location.lng}`);
+                        });
+
+                        // Next of kin
+                        if (nok && (nok.phone || nok.email)) {
+                            sendCommunication('sms', nok.phone, 'EMERGENCY ALERT', `${currentPatient.name} needs immediate help. Location: ${location.lat}, ${location.lng}`);
+                            sendCommunication('email', nok.email, 'EMERGENCY ALERT', `${currentPatient.name} triggered SOS. Location: https://www.google.com/maps?q=${location.lat},${location.lng}`);
+                        }
+
+                        // Emergency contacts
+                        emergencyContacts.forEach(contact => {
+                            if (contact.phone) sendCommunication('sms', contact.phone, 'EMERGENCY ALERT', `${currentPatient.name} needs immediate help. Location: ${location.lat}, ${location.lng}`);
+                            if (contact.email) sendCommunication('email', contact.email, 'EMERGENCY ALERT', `${currentPatient.name} triggered SOS. Location: https://www.google.com/maps?q=${location.lat},${location.lng}`);
+                        });
+
+                        alert('Emergency alert sent. Doctor and emergency contacts will be notified.');
+                    }, error => {
+                        alert('Unable to get location. Please call 999/112/911 immediately.');
+                    });
+                } else {
+                    alert('Geolocation not supported. Please call emergency services.');
+                }
+            }
+        }
+
+        function logout() {
+            localStorage.removeItem('currentPatient');
+            window.location.href = 'index.html';
+        }
+
+        loadData();
+        setInterval(loadData, 30000);
+    </script>
+</body>
+</html>
